@@ -821,3 +821,97 @@ example : Row peak := ("", "", 0, 0)
 -- `.here` is a constructor
 example : HasCol [⟨"price", DBType.int⟩, ⟨"price", DBType.int⟩] "price" DBType.int := by constructor
 example : HasCol [⟨"price", DBType.int⟩, ⟨"price", DBType.int⟩] "price" DBType.int := .here
+
+-- ## 7.4 Indices, Parameters, and Universe Levels
+
+-- indices vary between constructors
+-- parameters do not vary between constructors
+
+-- the inductive type must be in a larger universe than its indices, but can be in the same
+-- universe as its parameters
+
+/--
+info: inductive Vect.{u} : Type u → Nat → Type u
+number of parameters: 1
+constructors:
+Vect.nil : {α : Type u} → Vect α 0
+Vect.cons : {α : Type u} → {n : Nat} → α → Vect α n → Vect α (n + 1)
+-/
+#guard_msgs in
+#print Vect
+
+-- (α : Type u) is a parameter
+-- Nat is an index
+
+-- very simple datatype with a parameter
+inductive WithParameter (α : Type u) : Type u where
+  | test : α → WithParameter α
+
+-- very simple datatype with two parameters
+inductive WithTwoParamters (α : Type u) (β : Type v) : Type (max u v) where
+  | test : α → β → WithTwoParamters α β
+
+-- Lean attempts to identify arguments that are described like indices (after the colon), but
+-- used like parameters, and turn them into parameters:
+-- Both of the following inductive datatypes have their parameter written after the colon:
+
+inductive WithParameterAfterColon : Type u → Type u where
+  | test : α → WithParameterAfterColon α
+
+-- different names can be used for the unnamed parameter
+inductive WithParameterAfterColon2 : Type u → Type u where
+  | test1 : α → WithParameterAfterColon2 α
+  | test2 : WithParameterAfterColon2 β
+
+-- attempting to name an index results in an error
+/--
+error: Mismatched inductive type parameter in
+  WithNamedIndex (α × α)
+The provided argument
+  α × α
+is not definitionally equal to the expected parameter
+  α
+
+Note: The value of parameter `α` must be fixed throughout the inductive declaration. Consider making this parameter an index if it must vary.
+-/
+#guard_msgs(error) in
+inductive WithNamedIndex (α : Type u) : Type (u + 1) where
+  | test1 : WithNamedIndex α
+  | test2 : WithNamedIndex α → WithNamedIndex α → WithNamedIndex (α × α)
+
+-- proper use of index
+inductive WithIndex : Type u → Type (u + 1) where
+  | test1 : WithIndex α
+  | test2 : WithIndex α → WithIndex α → WithIndex (α × α)
+
+-- all parameters are required to appear before indices
+/--
+error: Invalid universe level in constructor `ParamAfterIndex.test1`: Parameter `γ` has type
+  Type u
+at universe level
+  u + 2
+which is not less than or equal to the inductive type's resulting universe level
+  u + 1
+-/
+#guard_msgs(error) in
+inductive ParamAfterIndex : Nat → Type u → Type u where
+  | test1 : ParamAfterIndex 0 γ
+  | test2 : ParamAfterIndex n γ → ParamAfterIndex k γ → ParamAfterIndex (n + k) γ
+
+inductive ParamBeforeIndex (γ :  Type u) : Nat → Type u where
+  | test1 : ParamBeforeIndex γ 0
+  | test2 : ParamBeforeIndex γ n → ParamBeforeIndex γ k → ParamBeforeIndex γ (n + k)
+
+-- parameters need not be types
+inductive NatParam (n : Nat) : Nat → Type where
+  | five : NatParam n 5
+
+-- The rules of parameters and indices are as follows:
+-- 1. Parameters must be used identically in each constructor's type.
+-- 2. All parameters must come before all indices.
+-- 3. The universe level of the datatype being defined must be at least as large as the largest
+--    parameter, and strictly larger than the largest index.
+-- 4. Named arguments written before the colon are always parameters, while arguments after the
+--    colon are typically indices. Lean may determine that the usage of arguments after the colon
+--    makes them into parameters if they are used consistently in all constructors and don't come
+--    after any indices.
