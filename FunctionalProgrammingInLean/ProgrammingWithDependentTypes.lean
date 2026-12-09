@@ -520,15 +520,15 @@ example : Subschema travelDiary peak :=
     <| .cons location
     <| .cons lastVisited .nil
 
-example : Subschema travelDiary peak := by repeat constructor
+example : Subschema travelDiary peak := by repeat constructor!
 
 -- four constructors
 example : Subschema [⟨"location", DBType.string⟩] peak := .cons (.there .here) .nil
 
-example : Subschema [⟨"name", DBType.string⟩] peak := by repeat constructor
-example : Subschema [⟨"location", DBType.string⟩] peak := by repeat constructor
-example : Subschema [⟨"elevation", DBType.int⟩] peak := by repeat constructor
-example : Subschema [⟨"lastVisited", DBType.int⟩] peak := by repeat constructor
+example : Subschema [⟨"name", DBType.string⟩] peak := by repeat constructor!
+example : Subschema [⟨"location", DBType.string⟩] peak := by repeat constructor!
+example : Subschema [⟨"elevation", DBType.int⟩] peak := by repeat constructor!
+example : Subschema [⟨"lastVisited", DBType.int⟩] peak := by repeat constructor!
 
 -- adding a column to the larger schema does not change a subschema
 
@@ -579,7 +579,7 @@ inductive DBExpr (s : Schema) : NDBType → Type where
   | const : t.asType → DBExpr s t                       -- constant value
   | before (e1 e2 : DBExpr s date) : DBExpr s bool
 
-macro "col!" n:term : term => `(DBExpr.col $n (by repeat constructor))
+macro "col!" n:term : term => `(DBExpr.col $n (by repeat constructor!))
 
 open DBType in
 def tallInDenmark : DBExpr peak bool :=
@@ -728,7 +728,7 @@ open Query DBType in
 def example1 :=
   table mountainDiary |>.select
   (.lt (.const 500) (col! "elevation")) |>.project
-  [⟨"elevation", int⟩] (by repeat constructor)
+  [⟨"elevation", int⟩] (by repeat constructor!)
 
 /-- info: [3637, 1519, 2549] -/
 #guard_msgs in
@@ -756,7 +756,7 @@ def example2 :=
   let final := [⟨"m.name", string⟩, ⟨"w.name", string⟩]
   mountains.product waterfalls (by decide)
   |>.select (.eq (col! "m.location") (col! "w.location"))
-  |>.project final (by repeat constructor)
+  |>.project final (by repeat constructor!)
 
 /-- info:
 [("Mount Nebo", "Multnomah Falls"),
@@ -793,15 +793,15 @@ def example2 :=
 -- `by repeat constructor`? Explain why each gives the result that it does.
 
 -- `0` is a constructor
-example : Nat := by constructor
+example : Nat := by constructor!
 example : Nat := 0
 
 -- `[]` is a constructor
-example : List α := by constructor
+example : List α := by constructor!
 example : List α := []
 
 -- `.cons 0 <| .cons 0 <| .cons 0 <| .cons 0 .nil` is a collection of constructors
-example : Vect Nat 4 := by repeat constructor
+example : Vect Nat 4 := by repeat constructor!
 example : Vect Nat 4 := .cons 0 <| .cons 0 <| .cons 0 <| .cons 0 .nil
 
 -- `()` is a constructor
@@ -809,17 +809,17 @@ example : Row [] := by constructor
 example : Row [] := ()
 
 -- `0` is a constructor
-example : Row [⟨"price", DBType.int⟩] := by repeat constructor
+example : Row [⟨"price", DBType.int⟩] := by repeat constructor!
 example : Row [⟨"price", DBType.int⟩] := 0
 
 -- `String` does not have a constructor
 /-- error: failed to compile definition, consider marking it as 'noncomputable' because it depends on 'List.utf8Encode', which is 'noncomputable' -/
 #guard_msgs in
-example : Row peak := by repeat constructor
+example : Row peak := by repeat constructor!
 example : Row peak := ("", "", 0, 0)
 
 -- `.here` is a constructor
-example : HasCol [⟨"price", DBType.int⟩, ⟨"price", DBType.int⟩] "price" DBType.int := by constructor
+example : HasCol [⟨"price", DBType.int⟩, ⟨"price", DBType.int⟩] "price" DBType.int := by constructor!
 example : HasCol [⟨"price", DBType.int⟩, ⟨"price", DBType.int⟩] "price" DBType.int := .here
 
 -- ## 7.4 Indices, Parameters, and Universe Levels
@@ -915,3 +915,210 @@ inductive NatParam (n : Nat) : Nat → Type where
 --    colon are typically indices. Lean may determine that the usage of arguments after the colon
 --    makes them into parameters if they are used consistently in all constructors and don't come
 --    after any indices.
+
+-- ## 7.5 Pitfalls of Programming with Depenedent Types
+
+-- the distinction between the interface and the implementation of functions begins to break down
+-- when functions are used in types
+
+-- when a function is used in a type, the internals of the function's implementation become part
+-- of the type, and thus part of the interface to another program
+
+-- e.g.
+
+def Nat.plusL : Nat → Nat → Nat
+  | 0, k => k
+  | n + 1, k => plusL n k + 1
+
+def Nat.plusR : Nat → Nat → Nat
+  | n, 0 => n
+  | n, k + 1 => plusR n k + 1
+
+/--
+error: don't know how to synthesize placeholder
+context:
+α : Type u_1
+n k n✝ : Nat
+x : α
+xs : Vect α n✝
+ys : Vect α k
+⊢ Vect α ((n✝ + 1).plusL k)
+---
+error: don't know how to synthesize placeholder
+context:
+α : Type u_1
+n k : Nat
+ys : Vect α k
+⊢ Vect α (Nat.plusL 0 k)
+-/
+#guard_msgs(error) in
+def Vect.appendL' : Vect α n → Vect α k → Vect α (n.plusL k)
+  | .nil, ys => _
+  | .cons x xs, ys => _
+
+-- ### 7.5.1 Definitional Equality
+
+def Vect.appendL : Vect α n → Vect α k → Vect α (n.plusL k)
+  | .nil, ys => ys
+  | .cons x xs, ys => .cons x <| appendL xs ys
+
+-- even though the `.nil, ys` case expected an expression of type `Vect α (.plusL 0 k)`,
+-- it accepted one of type `Vect α k`
+
+
+-- Lean doesn't just expand `abbrev`s while type checking. It can also perform computation
+-- while checking whether two types are equivalent to one another, such that any expression
+-- of one type can be used in a context that expects the other type. This property is called
+-- _definitional equality_, and it is subtle.
+
+-- definitional equality --
+
+-- reflexive
+example : α = α := rfl
+
+-- concrete types built from different datatypes are not definitionally equal
+-- List Nat != Int
+
+-- holds for α-equivalent types
+example : ((n : Nat) → Vect α n) = ((k : Nat) → Vect α k) := rfl
+
+-- uses of the same constructor
+example : 0 = 0 := rfl
+example : [1, 2, 3] = [1, 2, 3] := rfl
+
+-- types don't only contain function arrows, datatypes, and constructors
+-- they also contain variables and functions
+
+-- each variable is equal to only itself
+
+-- lean considers two functions to be equal when they are both `fun`-expressions with
+-- definitionally equal bodies
+variable {f : α → β}
+example : (fun x => f x) = (fun y => f y) := rfl
+example : (fun x => x + 2) = (fun y => y + 1 + 1) := rfl
+
+-- Two functions must use the same algorithm that calls the same helpers to be considered
+-- definitionally equal. This is not typically very helpful, so definitional equality of
+-- functions is mostly used when the exact same defined function occurs in two types.
+
+-- When functions are called in a type, checking definitional equality may involve reducing
+-- the function call
+example : Vect α (1 + 4) = Vect α (1 + 2 * 2) := rfl
+
+-- Definitional equality of functions applied to data can be checked first by seeing if
+-- they're already the same. If not, the function is called and replaced with its value, and
+-- the value can then be checked.
+
+example : n = Nat.plusL 0 n := rfl
+example : n = Nat.plusR n 0 := rfl
+
+-- but `n` is not definitionally equal to `Nat.plusL n 0` or `Nat.plusR 0 n` because pattern
+-- matching gets stuck when it encounters variables; it cannot determine which branch to select
+
+-- note:
+-- Comparing types using definitional equality means that everything involved in definitional
+-- equality, including the internals of function definitions, becomes part of the interface of
+-- programs that use dependent types and indexed families. Exposing the internals of a function
+-- in a type means that refactoring the exposed program may cause programs that use it to no
+-- longer type check.
+
+-- ### 7.5.2 Getting Stuck on Addition
+
+/--
+error: Type mismatch
+  ys
+has type
+  Vect α k
+but is expected to have type
+  Vect α (Nat.plusR 0 k)
+---
+error: Type mismatch
+  cons x (appendR' xs ys)
+has type
+  Vect α (n✝.plusR k + 1)
+but is expected to have type
+  Vect α ((n✝ + 1).plusR k)
+-/
+#guard_msgs(error) in
+def Vect.appendR' : Vect α n → Vect α k → Vect α (n.plusR k)
+  | .nil, ys => ys
+  | .cons x xs, ys => .cons x <| appendR' xs ys
+
+-- addition via `plusR` is getting stuck on the variables
+-- getting it unstuck requires _propositional equality_
+
+-- ### 7.5.3 Propositional Equality
+
+-- Propositional equality: mathematical statement that two expressions are equal
+-- _requires explicit proof_
+
+-- `decide` tactic used to prove a prop equality which is really definitional equality
+-- `rfl` tactic uses definitional equality to prove prop equality
+
+theorem plusR_zero_left : (n : Nat) → n = Nat.plusR 0 n
+  | 0 => rfl
+  | n + 1 => congrArg (· + 1) <| plusR_zero_left n
+
+theorem plusR_succ_left (n : Nat) : (k : Nat) → (n + 1).plusR k = n.plusR k + 1
+  | 0 => rfl
+  | k + 1 => congrArg (· + 1) <| plusR_succ_left n k
+
+-- prop equalities can be deployed in a program using the rightward triangle operator ▸
+
+def Vect.appendR : Vect α n → Vect α k → Vect α (n.plusR k)
+  | .nil, ys => plusR_zero_left _ ▸ ys
+  | .cons x xs, ys => plusR_succ_left _ _ ▸ .cons x (appendR' xs ys)
+
+-- ### 7.5.4 Pros and Cons
+
+-- pattern matching on an indexed family affects definitional equality, e.g.
+-- in the `.nil` case in a `match` on a `Vect`, the length becomes 0
+
+-- drawbacks:
+-- - functions must be written especially to be used in types; may not be the most efficient
+-- - once a function is used in a type, its implementation becomes part of the interface
+-- - definitional eaulity checks may be slow if functions have several layers of abstraction
+-- - errors messages may contain internals of functions
+-- - encoding non-trivial invariants in indexed families and dependent functions can be brittle
+
+-- idomatic lean doesn't often use indexed datatypes
+-- instead subtypes and explicit props are typically used to enforce invariants
+
+-- ### 7.5.5 Exercises
+
+-- - Using a recursive function in the style of `plusR_succ_left`, prove that for all `Nat`s
+--   `n` and `k`, `n.plusR k = n + k`.
+
+theorem plusR_plus_eq (k : Nat) : (n : Nat) → n.plusR k = n + k
+  | 0 =>
+    plusR_zero_left k ▸ Eq.symm (Nat.zero_add k)
+  | n + 1 =>
+    plusR_succ_left n k ▸ congrArg (· + 1) (plusR_plus_eq k n) ▸ Eq.symm (Nat.succ_add n k)
+
+-- - Write a function on `Vect` for which `plusR` is more natural than `plusL`, where `plusL`
+--   would require proofs to be used in the definition.
+
+def Vect.append : Vect α n → Vect α k → Vect α (k.plusR n)
+  | .nil, ys => ys
+  | .cons x xs, ys => .cons x (append xs ys)
+
+-- using `plusL` requires proofs
+/--
+error: Type mismatch
+  ys
+has type
+  Vect α k
+but is expected to have type
+  Vect α (k.plusL 0)
+---
+error: Type mismatch
+  cons x (append' xs ys)
+has type
+  Vect α (k.plusL n✝ + 1)
+but is expected to have type
+  Vect α (k.plusL (n✝ + 1))
+-/
+#guard_msgs (error) in
+def Vect.append' : Vect α n → Vect α k → Vect α (k.plusL n)
+  | .nil, ys => ys
+  | .cons x xs, ys => .cons x (append' xs ys)
