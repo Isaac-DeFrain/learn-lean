@@ -30,7 +30,7 @@ Interlude: Propositions, Proofs, and Indexing
 6. [Monad Transformers](/FunctionalProgrammingInLean/MonadTransformers.lean)
 7. [Programming with Dependent Types](/FunctionalProgrammingInLean/ProgrammingWithDependentTypes.lean)
 [Interlude: Tactics, Induction, and Proofs](/FunctionalProgrammingInLean/Interlude.lean)
-8. Programming, Proving, and Performance
+8. [Programming, Proving, and Performance](/FunctionalProgrammingInLean/ProgrammingProvingPerfromance.lean)
 9. Next Steps
 
 ## Lambda Calculus and Combinators
