@@ -484,3 +484,142 @@ def Array.reverse''' (xs : Array α) : Array α := Id.run do
 
 #eval #[1, 2, 3].reverse'''
 #eval #[1, 2, 3, 4].reverse'''
+
+-- ## 8.4 More Inequalities
+
+-- ### 8.4.1 Merge Sort
+
+-- two phases:
+-- 1. split list in half, each sorted using merge sort
+-- 2. merge sorted lists together
+
+-- to merge two sorted lists, basic cases to consider:
+-- 1. one input list is empty, then result is the other list
+-- 2. both lists are non-empty: compare heads, result is the smaller of the two heads followed
+--    by the result of merging the remaining entries
+
+-- not structurally recursive on either list, yet Lean can prove termination
+
+-- merge sorted lists
+def merge [Ord α] : List α → List α → List α
+  | [], ys => ys
+  | xs, [] => xs
+  | x :: xs, y :: ys =>
+    match Ord.compare x y with
+    | .lt | .eq => x :: merge xs (y :: ys)
+    | .gt => y :: merge (x :: xs) ys
+
+-- structurally recursive
+def split : List α → List α × List α
+  | [] => ([], [])
+  | x :: xs =>
+    let (l, r) := split xs
+    (x :: r, l)
+
+-- not structurally recursive
+partial def mergeSort' [Ord α] (xs : List α) : List α :=
+  if _ : xs.length < 2 then
+    xs
+  else
+    let (l, r) := split xs
+    merge (mergeSort' l) (mergeSort' r)
+
+-- ### 8.4.2 Splitting a List Makes it Shorter
+
+theorem split_length_sum_length (xs : List α) :
+    (split xs).fst.length + (split xs).snd.length = xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons _ _ ih =>
+    simp +arith [split, ih]
+
+theorem split_shorter_le (xs : List α) :
+    (split xs).fst.length ≤ xs.length ∧ (split xs).snd.length ≤ xs.length := by
+  have := split_length_sum_length xs
+  omega
+
+theorem split_shorter (xs : List α) (_ : xs.length ≥ 2) :
+    (split xs).fst.length < xs.length ∧ (split xs).snd.length < xs.length := by
+  match xs with
+  | _ :: _ :: xs' =>
+    simp +arith [split]
+    apply split_shorter_le
+
+theorem split_shorter_fst (xs : List α) (h : xs.length ≥ 2) :
+    (split xs).fst.length < xs.length :=
+  split_shorter xs h |>.left
+
+theorem split_shorter_snd (xs : List α) (h : xs.length ≥ 2) :
+    (split xs).snd.length < xs.length :=
+  split_shorter xs h |>.right
+
+-- using functional induction snstead
+
+theorem split_shorter_le' (xs : List α) :
+    (split xs).fst.length ≤ xs.length ∧ (split xs).snd.length ≤ xs.length := by
+  fun_induction split <;> grind
+
+-- ### 8.4.3 Merge Sort Terminates
+
+def mergeSort [Ord α] (xs : List α) : List α :=
+  if h : xs.length < 2 then
+    xs
+  else
+    let halves := split xs
+    have : xs.length ≥ 2 := by grind
+    have : halves.fst.length < xs.length := by
+      apply split_shorter_fst xs
+      assumption
+    have : halves.snd.length < xs.length := by
+      apply split_shorter_snd xs
+      assumption
+    merge (mergeSort halves.fst) (mergeSort halves.snd)
+  termination_by xs.length
+
+/-- info: ["a", "b", "c", "d", "e"] -/
+#guard_msgs in
+#eval mergeSort ["b", "a", "d", "e", "c"]
+
+/-- info: [3, 5, 15, 22] -/
+#guard_msgs in
+#eval mergeSort [5, 3, 22, 15]
+
+-- ### 8.4.4 Division as Iterated Subtraction
+
+def div (n k : Nat) (ok : k ≠ 0) : Nat :=
+  if n < k then
+    0
+  else
+    1 + div (n - k) k ok
+
+-- ### 8.4.5 Exercises
+
+-- Prove the following theorems without using `grind`:
+
+-- For all natural numbers `n`, `0 < n + 1`.
+
+example : ∀ (n : Nat), 0 < n + 1 := by simp
+
+-- For all natural numbers `n`, `0 ≤ n`.
+
+example : ∀ (n : Nat), 0 ≤ n := by simp
+
+-- For all natural numbers `n` and `k`, `(n + 1) - (k + 1) = n - k`.
+
+example : ∀ (n k : Nat), (n + 1) - (k + 1) = n - k := by simp
+
+-- For all natural numbers `n` and `k`, if `k < n` then `n ≠ 0`.
+
+example : ∀ (n k : Nat), k < n → n ≠ 0 := by
+  intro n k h
+  exact Nat.ne_zero_of_lt h
+
+-- For all natural numbers `n`, `n - n = 0`.
+
+example : ∀ (n : Nat), n - n = 0 := by simp
+
+-- For all natural numbers `n` and `k`, if `n + 1 < k` then `n < k`.
+
+example : ∀ (n k : Nat), n + 1 < k → n < k := by
+  intro n k h
+  exact Nat.lt_of_succ_lt h
