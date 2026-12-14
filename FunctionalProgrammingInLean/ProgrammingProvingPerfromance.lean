@@ -272,3 +272,215 @@ theorem non_tail_eq_tail_factorial : NonTail.factorial = Tail.factorial := by
   simp [Tail.factorial]
   rw [←Nat.mul_one (NonTail.factorial n)]
   exact non_tail_factorial_eq_helper_acc n 1
+
+-- ## 8.3 Arrays and Termination
+
+-- array index access needs to be proven to be safe
+-- for this we use LT and LE type classes
+
+-- ### 8.3.1 Inequality
+
+/--
+info: class LT.{u} (α : Type u) : Type u
+number of parameters: 1
+fields:
+  LT.lt : α → α → Prop
+constructor:
+  LT.mk.{u} {α : Type u} (lt : α → α → Prop) : LT α
+-/
+#guard_msgs in
+#print LT
+
+/--
+info: class LE.{u} (α : Type u) : Type u
+number of parameters: 1
+fields:
+  LE.le : α → α → Prop
+constructor:
+  LE.mk.{u} {α : Type u} (le : α → α → Prop) : LE α
+-/
+#guard_msgs in
+#print LE
+
+instance : LE Nat where
+  le := Nat.le
+
+/--
+info: protected inductive Nat.le : Nat → Nat → Prop
+number of parameters: 1
+constructors:
+Nat.le.refl : ∀ {n : Nat}, n.le n
+Nat.le.step : ∀ {n m : Nat}, n.le m → n.le m.succ
+-/
+#guard_msgs in
+#print Nat.le
+
+-- #### 8.3.1.1 Inductively-Defined Propositions, Predicates, and Relations
+
+-- `Nat.le` is an inductively-defined relation
+
+-- predicate: proposition with one argument
+-- relation: proposition with several arguments
+
+-- each constructor of an inductively-defined proposition is a way to prove it
+
+-- inductively-defined proposition
+inductive EasyToProve : Prop where
+  | heresTheProof
+
+example : EasyToProve := .heresTheProof
+example : EasyToProve := by constructor
+
+-- this is like `True`
+
+/--
+info: inductive True : Prop
+number of parameters: 0
+constructors:
+True.intro : True
+-/
+#guard_msgs in
+#print True
+
+-- inductively-defined predicate
+inductive IsThree : Nat → Prop where
+  | isThree : IsThree 3
+
+example : IsThree 3 := .isThree
+example : IsThree 3 := by constructor
+
+inductive isFive : Nat → Prop where
+  | isFive : isFive 5
+
+-- use dependent pattern matching to refine n to 3
+example : IsThree n → isFive (n + 2) := by
+  intro three
+  match three with
+  | .isThree => constructor
+
+example : ¬ IsThree 4 := by
+  intro h
+  nomatch h
+
+-- #### 8.3.1.2 Inequality of Natural Numbers
+
+namespace hidden
+
+-- n ≤ n
+-- if n ≤ m then n ≤ m + 1
+inductive Nat.le (n : Nat) : Nat → Prop where
+  | refl : Nat.le n n
+  | step : Nat.le n m → Nat.le n (m + 1)
+
+example : 4 ≤ 7 := .step (.step (.step .refl))
+
+def Nat.lt (n m : Nat) : Prop := Nat.le (n + 1) m
+
+local instance : LT Nat where
+  lt := Nat.lt
+
+example : 4 < 7 := .step (.step .refl)
+
+end hidden
+
+-- ### 8.3.2 Proving Termination
+
+namespace hidden
+
+def Array.map (f : α → β) (arr : Array α) : Array β :=
+  helper Array.empty 0
+where
+  helper (acc : Array β) (index : Nat) : Array β :=
+  if _ : index < arr.size then
+    helper (acc.push <| f arr[index]) (index + 1)
+  else
+    acc
+  termination_by arr.size - index -- not explicitly needed
+
+def Array.find (arr : Array α) (p : α → Bool) : Option (Nat × α) :=
+  helper 0
+where
+  helper (index : Nat) :=
+    if _ : index < arr.size then
+      let x := arr[index]
+      if p x then
+        some (index, x)
+      else
+        helper (index + 1)
+    else
+      none
+    termination_by arr.size - index
+
+end hidden
+
+-- ### 8.3.3 Exercises
+
+-- - Implement a `ForM m (Array α)` instance on arrays using a tail-recursive accumulator-passing
+--   function and a `termination_by` clause.
+
+instance [Monad m] : ForM m (Array α) α where
+  forM xs action := helper xs action (pure ()) 0
+where
+  helper (xs : Array α) (action : α → m PUnit) (acc : m PUnit) (i : Nat) : m PUnit :=
+    if _ : i < xs.size then
+      helper xs action (acc *> action xs[i]) (i + 1)
+    else
+      acc
+  termination_by xs.size - i
+
+/-- info: 123 -/
+#guard_msgs in
+#eval forM #[1, 2, 3] IO.print
+
+-- - Reimplement `Array.map`, `Array.find`, and the `ForM` instance using `for ... in ...` loops
+--   in the identity monad and compare the resulting code.
+
+def Array.map' (f : α → β) (xs : Array α) : Array β := Id.run do
+  let mut acc := Array.empty
+  for x in xs do
+    acc := acc.push <| f x
+  return acc
+
+def Array.find (xs : Array α) (p : α → Bool) : Option α := Id.run do
+  for x in xs do
+    if p x then return some x
+  return none
+
+instance [Monad m] : ForM m (Array α) α where
+  forM xs action := do
+    for x in xs do
+      action x
+
+-- - Reimplement array reversal using a `for ... in ...` loop in the identity monad. Compare it
+--   to the tail-recursive function.
+
+-- allocates each element
+def Array.reverse' (xs : Array α) : Array α := Id.run do
+  let mut acc := []
+  for x in xs do
+    acc := x :: acc
+  return acc.toArray
+
+#eval #[1, 2, 3, 4].reverse'
+
+-- allocates each element
+def Array.reverse'' (xs : Array α) : Array α := Id.run do
+  let mut acc := #[]
+  for i in 0...xs.size do
+    if _ : xs.size - i - 1 < xs.size then
+      acc := acc.push xs[xs.size - i - 1]
+  return acc
+
+#eval #[1, 2, 3, 4].reverse''
+
+-- in-place swaps
+def Array.reverse''' (xs : Array α) : Array α := Id.run do
+  let mut acc := xs
+  for i in 0...((xs.size + 1) / 2) do
+    if _ : i < acc.size then
+      if _ : xs.size - i - 1 < acc.size then
+        acc := acc.swap i (xs.size - i - 1)
+  return acc
+
+#eval #[1, 2, 3].reverse'''
+#eval #[1, 2, 3, 4].reverse'''
