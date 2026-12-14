@@ -623,3 +623,63 @@ example : ∀ (n : Nat), n - n = 0 := by simp
 example : ∀ (n k : Nat), n + 1 < k → n < k := by
   intro n k h
   exact Nat.lt_of_succ_lt h
+
+-- ## 8.5 Bounded Numbers
+
+-- index and proof for array access in one value
+
+-- `Fin n` represents values < `n`
+
+/--
+info: structure Fin (n : Nat) : Type
+number of parameters: 1
+fields:
+  Fin.val : Nat
+  Fin.isLt : ↑self < n
+constructor:
+  Fin.mk {n : Nat} (val : Nat) (isLt : val < n) : Fin n
+-/
+#guard_msgs in
+#print Fin
+
+/-- info: 5 -/
+#guard_msgs in
+#eval (5 : Fin 8)
+
+/-- info: 5 -/
+#guard_msgs in
+#eval (13 : Fin 8)
+
+def Array.find' (arr : Array α) (p : α → Bool) : Option (Fin arr.size × α) :=
+  helper 0
+where
+  helper (i : Nat) : Option (Fin arr.size × α) :=
+    if h : i < arr.size then
+      let x := arr[i]
+      if p x then
+        some (⟨i, h⟩, x)
+      else
+        helper (i + 1)
+    else
+      none
+
+-- ### 8.5.1 Exercises
+
+-- Write a function `Fin.next? : Fin n → Option (Fin n)` that returns the next largest `Fin` when
+-- it would be in bounds, or none if not. Check that:
+--   (3 : Fin 8).next? == some 4
+--   (7 : Fin 8).next? == none
+
+def Fin.next? (m : Fin n) : Option (Fin n) :=
+  if h : m + 1 < n then
+    some ⟨m + 1, h⟩
+  else
+    none
+
+/-- info: some 4 -/
+#guard_msgs in
+#eval (3 : Fin 8).next?
+
+/-- info: none -/
+#guard_msgs in
+#eval (7 : Fin 8).next?
