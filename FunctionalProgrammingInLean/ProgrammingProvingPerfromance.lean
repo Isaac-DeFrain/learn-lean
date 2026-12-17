@@ -935,3 +935,80 @@ def insertionSort [Ord α] (xs : Array α) : Array α :=
 -- gneiss
 -- marble
 -- flint
+
+-- ## 8.7 Special Types
+
+-- each constructor of a datatype corresponds to an object in memory that has a header that
+-- includes a tag and a reference count; arguments are pointers some other object
+
+-- some special types:
+-- - `UInt32` is defined as `Fin (2 ^ 32)` but is replaced at run-time with an actual native
+--   implementation based on machine words
+-- - `Nat` at run-time uses immediate machine words for sufficiently small numbers and an
+--   efficient arbitrary precision arithmetic library for large numbers
+-- - many `String` operations are replaced with efficient ones that mutate the run-time
+--   representation of the string when possible
+
+-- both types and proofs of propositions are erased from compiled code
+
+-- Type                    Logical representation                        Run-time Representation
+--
+-- Nat                     Unary, with one pointer from each Nat.succ    Efficient arbitrary-precision integers
+--
+-- Int                     A sum type with constructors for positive     Efficient arbitrary-precision integers
+--                         or negative values, each containing a Nat
+--
+-- BitVec w                A Fin with an appropriate bound 2^w           Efficient arbitrary-precision integers
+--
+-- UInt8, UInt16, UInt32,  A bitvector of the correct width              Fixed-precision machine integers
+-- UInt64, USize
+--
+-- Int8, Int16, Int32,     A wrapped unsigned integer of the same width  Fixed-precision machine integers
+-- Int64, ISize
+--
+-- Char                    A UInt32 paired with a proof that it's a      Ordinary characters
+--                         valid code point
+--
+-- String                  A structure that contains a ByteArray in a    UTF-8-encoded string and character count
+--                         field called toByteArray, along with a proof
+--                         that the array is valid UTF-8
+--
+-- Array α                 A structure that contains a List α in a       Packed arrays of pointers to α values
+--                         field called toList
+--
+-- Sort u                  A type                                        Erased completely
+--
+-- Proofs of propositions  Whatever data is suggested by the             Erased completely
+--                         proposition when considered as a type of
+--                         evidence
+
+-- ### 8.7.1 Exercise
+
+-- The definition of `Pos` does not take advantage of Lean's compilation of `Nat` to an efficient
+-- type. At run time, it is essentially a linked list. Alternatively, a subtype can be defined
+-- that allows Lean's fast `Nat` type to be used internally, as described in the initial section
+-- on subtypes. At run time, the proof will be erased. Because the resulting structure has only a
+-- single data field, it is represented as that field, which means that this new representation
+-- of `Pos` is identical to that of `Nat`.
+
+abbrev Pos : Type := { p : Nat // p ≠ 0 }
+
+-- After proving the theorem `∀ {n k : Nat}, n ≠ 0 → k ≠ 0 → n + k ≠ 0`, define instances of
+-- `ToString`, and `Add` for this new representation of `Pos`. Then, define an instance of `Mul`,
+-- proving any necessary theorems along the way.
+
+instance : ToString Pos where
+  toString p := ToString.toString p.val
+
+instance : Add Pos where
+  add
+    | ⟨p, hp⟩, ⟨q, hq⟩ => ⟨p + q, by grind⟩
+
+theorem mul_pos_is_pos : ∀ {n k : Nat}, n ≠ 0 → k ≠ 0 → n * k ≠ 0 := by
+  intro n k hn hk
+  match n, k with
+  | _ + 1, _ + 1 => simp
+
+instance : Mul Pos where
+  mul
+    | ⟨p, hp⟩, ⟨q, hq⟩ => ⟨p * q, mul_pos_is_pos hp hq⟩
