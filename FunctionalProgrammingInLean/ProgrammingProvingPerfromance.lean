@@ -683,3 +683,255 @@ def Fin.next? (m : Fin n) : Option (Fin n) :=
 /-- info: none -/
 #guard_msgs in
 #eval (7 : Fin 8).next?
+
+-- ## 8.6 Insertion Sort and Array Mutation
+
+-- insertion sort:
+-- - simple, straightforward
+-- - in-place algorithm, requiring no additional space to run
+-- - stable sort
+-- - fast when input is almost sorted
+
+-- Lean is reference counted
+
+-- reference counting has the disadvantage of potentially leaking circular references
+-- since uncontrolled recursion and mutable references are not allowed in Lean, this is avoided
+
+-- Lean's runtime system can check whether a reference count is about to fall to zero, and reuse
+-- an existing object instead of allocating a new one; important for large arrays
+
+-- insertion sort implementation:
+-- 1. no `partial` annotation
+-- 2. if passed an array with no other references, it should modify the array in-place
+
+-- prints a message if the value has more than one reference
+-- intended to be used only during development
+#check dbgTraceIfShared
+
+-- ### 8.6.1 The Inner Loop
+
+-- tail-recursive
+def insertSorted [Ord α] (xs : Array α) : Fin xs.size → Array α
+  | ⟨0, _⟩ => xs
+  | ⟨i + 1, _⟩ =>
+    match Ord.compare xs[i] xs[i + 1] with
+    | .lt | .eq => xs
+    | .gt => insertSorted (xs.swap i (i + 1)) ⟨i, by grind⟩
+
+-- ### 8.6.2 The Outer Loop
+
+partial def insertionSortLoop' [Ord α] (xs : Array α) (i : Nat) : Array α :=
+  if h : i < xs.size then
+    insertionSortLoop' (insertSorted xs ⟨i, h⟩) (i + 1)
+  else
+    xs
+
+#eval insertionSortLoop' #[5, 17, 3, 8] 0
+
+-- #### 8.6.2.1 Termination
+
+theorem insertSorted_size_eq [Ord α] (xs : Array α) :
+    (i : Fin xs.size) → (insertSorted xs i).size = xs.size := by
+  intro ⟨i, h⟩
+  induction i generalizing xs with
+  | zero => simp [insertSorted]
+  | succ i ih =>
+    simp [insertSorted]
+    split <;> try rfl
+    simp [ih]
+
+-- simpler proof using functional induction
+theorem insertSorted_size_eq' [Ord α] (xs : Array α) (i : Fin xs.size) :
+    (insertSorted xs i).size = xs.size := by
+  fun_induction insertSorted <;> grind
+
+def insertionSortLoop [Ord α] (xs : Array α) (i : Nat) : Array α :=
+  if h : i < xs.size then
+    have : (insertSorted xs ⟨i, h⟩).size - (i + 1) < xs.size - i := by
+      grind [insertSorted_size_eq]
+    insertionSortLoop (insertSorted xs ⟨i, h⟩) (i + 1)
+  else
+    xs
+
+-- ### 8.6.3 The Driver Function
+
+def insertionSort [Ord α] (xs : Array α) : Array α :=
+  let _ := dbgTraceIfShared "hello" xs
+  insertionSortLoop xs 0
+
+/-- info: #[1, 3, 4, 7] -/
+#guard_msgs in
+#eval insertionSort #[3, 1, 7, 4]
+
+-- ### 8.6.4 Is This Really Insertion Sort?
+
+-- in-place sorting algorithm
+-- need to verify that the inner loop isn't allocating new arrays
+
+-- simply calling `insertionSort` on an array may not be enough to check this since Lean
+-- aggressively optimizes away function calls (the resulting array may just appear as a
+-- constant) in the compiled code
+-- easiest way to ensure this doesn't happen is to read the array via `stdin`
+-- must use extra references or they may be removed from compiled code
+
+-- adding debug tracing
+-- see [SortTracing.lean](./SortTracing.lean)
+
+-- $ lake exe sort --shared < test/sort.txt
+-- --- Sorted lines: ---
+-- shared RC array to swap
+-- diorite
+-- feldspar
+-- flint
+-- gneiss
+-- marble
+-- obsidian
+-- pumice
+-- schist
+-- shale
+
+-- --- Original data: ---
+-- schist
+-- feldspar
+-- diorite
+-- pumice
+-- obsidian
+-- shale
+-- gneiss
+-- marble
+-- flint
+
+-- $ lake exe sort --unique < test/sort.txt
+-- diorite
+-- feldspar
+-- flint
+-- gneiss
+-- marble
+-- obsidian
+-- pumice
+-- schist
+-- shale
+
+-- ### 8.6.5 Other Opportunities for Mutation
+
+-- Lean attempts to reuse constructors whose reference counts are about to fall to zero
+-- e.g. `List.map` mutates a list in-place if there are no other references to it
+
+-- optimizing hot loops involves ensuring that data being modified is not references elsewhere
+
+-- ### 8.6.6 Exercises
+
+-- Write a function that reverses arrays. Test that if the input array has a reference count of
+-- one, then your function does not allocate a new array.
+
+-- see [ReverseTracing.lean](./ReverseTracing.lean)
+
+-- $ lake exe reverse --unique < test/reverse.txt
+-- h
+-- g
+-- f
+-- e
+-- d
+-- c
+-- b
+-- a
+
+-- $ lake exe reverse --shared < test/reverse.txt
+-- --- Reversed lines: ---
+-- shared RC array to reverse
+-- h
+-- g
+-- f
+-- e
+-- d
+-- c
+-- b
+-- a
+
+-- --- Original data: ---
+-- a
+-- b
+-- c
+-- d
+-- e
+-- f
+-- g
+-- h
+
+-- Implement either merge sort or quicksort for arrays. Prove that your implementation
+-- terminates, and test that it doesn't allocate more arrays than expected. This is a
+-- challenging exercise!
+
+-- see [SortTracing.lean](./SortTracing.lean)
+
+-- $ lake exe sort merge --unique < test/sort.txt
+-- shared RC array to set
+-- diorite
+-- feldspar
+-- flint
+-- gneiss
+-- marble
+-- obsidian
+-- pumice
+-- schist
+-- shale
+
+-- $ lake exe sort merge --shared < test/sort.txt
+-- --- Sorted lines: ---
+-- shared RC array to set
+-- shared RC array to set
+-- diorite
+-- feldspar
+-- flint
+-- gneiss
+-- marble
+-- obsidian
+-- pumice
+-- schist
+-- shale
+
+-- --- Original data: ---
+-- schist
+-- feldspar
+-- diorite
+-- pumice
+-- obsidian
+-- shale
+-- gneiss
+-- marble
+-- flint
+
+-- $ lake exe sort quick --unique < test/sort.txt
+-- diorite
+-- feldspar
+-- flint
+-- gneiss
+-- marble
+-- obsidian
+-- pumice
+-- schist
+-- shale
+
+-- $ lake exe sort quick --shared < test/sort.txt
+-- --- Sorted lines: ---
+-- shared RC array to swap
+-- diorite
+-- feldspar
+-- flint
+-- gneiss
+-- marble
+-- obsidian
+-- pumice
+-- schist
+-- shale
+
+-- --- Original data: ---
+-- schist
+-- feldspar
+-- diorite
+-- pumice
+-- obsidian
+-- shale
+-- gneiss
+-- marble
+-- flint

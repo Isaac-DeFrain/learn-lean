@@ -30,6 +30,16 @@ root = "FunctionalProgrammingInLean.Feline"
 name = "doug"
 root = "FunctionalProgrammingInLean.Doug"
 
+# Part of §8 Programming, Proving, and Performance
+[[lean_exe]]
+name = "sort"
+root = "FunctionalProgrammingInLean.SortTracing"
+
+# Part of §8 Programming, Proving, and Performance
+[[lean_exe]]
+name = "reverse"
+root = "FunctionalProgrammingInLean.ReverseTracing"
+
 [[lean_exe]]
 name = "errata"
 root = "Main"
